@@ -1,112 +1,300 @@
-import { Image } from 'expo-image';
-import { Platform, StyleSheet } from 'react-native';
+import React, { useState, useEffect } from 'react';
+import {
+  View,
+  Text,
+  StyleSheet,
+  FlatList,
+  Pressable,
+  SafeAreaView,
+  StatusBar,
+  RefreshControl,
+  ActivityIndicator,
+  Alert,
+} from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
+import { ModelCard } from '@/components/model-card';
+import { SearchBar } from '@/components/search-bar';
+import { api, isErrorResponse } from '@/services/api';
+import type { GalleryModel } from '@/types/api';
 
-import { Collapsible } from '@/components/ui/collapsible';
-import { ExternalLink } from '@/components/external-link';
-import ParallaxScrollView from '@/components/parallax-scroll-view';
-import { ThemedText } from '@/components/themed-text';
-import { ThemedView } from '@/components/themed-view';
-import { IconSymbol } from '@/components/ui/icon-symbol';
-import { Fonts } from '@/constants/theme';
+export default function DiscoverScreen() {
+  const [searchQuery, setSearchQuery] = useState('');
+  const [models, setModels] = useState<GalleryModel[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [isRefreshing, setIsRefreshing] = useState(false);
+  const [isLoadingMore, setIsLoadingMore] = useState(false);
+  const [hasMore, setHasMore] = useState(true);
+  const [sortBy, setSortBy] = useState<'latest' | 'popular'>('latest');
 
-export default function TabTwoScreen() {
+  // 初始加载
+  useEffect(() => {
+    loadModels();
+  }, [sortBy]);
+
+  // 加载模型列表
+  const loadModels = async (refresh: boolean = false) => {
+    if (refresh) {
+      setIsRefreshing(true);
+    } else {
+      setIsLoading(true);
+    }
+
+    try {
+      const response = await api.getModels({
+        sortBy,
+        limit: 20,
+        offset: 0,
+      });
+
+      if (isErrorResponse(response)) {
+        Alert.alert('错误', response.error);
+        setModels([]);
+      } else {
+        console.log('API Response:', {
+          total: response.data.total,
+          hasMore: response.data.hasMore,
+          modelsCount: response.data.models.length,
+          firstModel: response.data.models[0],
+        });
+        setModels(response.data.models);
+        setHasMore(response.data.hasMore);
+      }
+    } catch (error) {
+      Alert.alert('错误', '加载模型失败');
+      setModels([]);
+    } finally {
+      setIsLoading(false);
+      setIsRefreshing(false);
+    }
+  };
+
+  // 加载更多
+  const loadMore = async () => {
+    if (isLoadingMore || !hasMore) return;
+
+    setIsLoadingMore(true);
+    try {
+      const response = await api.getModels({
+        sortBy,
+        limit: 20,
+        offset: models.length,
+      });
+
+      if (isErrorResponse(response)) {
+        Alert.alert('错误', response.error);
+      } else {
+        setModels([...models, ...response.data.models]);
+        setHasMore(response.data.hasMore);
+      }
+    } catch (error) {
+      Alert.alert('错误', '加载更多失败');
+    } finally {
+      setIsLoadingMore(false);
+    }
+  };
+
+  // 下拉刷新
+  const handleRefresh = () => {
+    loadModels(true);
+  };
+
+  // 点赞
+  const handleLike = (modelId: string) => {
+    console.log('Liked:', modelId);
+    // TODO: 实现点赞功能
+  };
+
+  // 收藏
+  const handleBookmark = (modelId: string) => {
+    console.log('Bookmarked:', modelId);
+    // TODO: 实现收藏功能
+  };
+
+  // 点击卡片
+  const handlePress = (modelId: string) => {
+    console.log('Pressed:', modelId);
+    // TODO: 跳转到模型详情页
+  };
+
+  const renderHeader = () => (
+    <View style={styles.header}>
+      <Pressable style={styles.headerButton}>
+        <Ionicons name="menu" size={24} color="#000000" />
+      </Pressable>
+      <Text style={styles.headerTitle}>Discover</Text>
+      <Pressable style={styles.headerButton}>
+        <Ionicons name="notifications-outline" size={24} color="#000000" />
+      </Pressable>
+    </View>
+  );
+
+  const renderItem = ({ item }: { item: GalleryModel }) => {
+    // 打印调试信息
+    console.log('Model item:', {
+      id: item.id,
+      name: item.name,
+      previewImageUrl: item.previewImageUrl,
+    });
+
+    return (
+      <View style={styles.cardWrapper}>
+        <ModelCard
+          id={item.id}
+          title={item.name}
+          creator={item.creatorName || 'Anonymous'}
+          likes={item.likeCount}
+          imageUrl={
+            item.previewImageUrl ||
+            'https://images.unsplash.com/photo-1620121692029-d088224ddc74?w=400'
+          }
+          onPress={() => handlePress(item.id)}
+          onLike={() => handleLike(item.id)}
+          onBookmark={() => handleBookmark(item.id)}
+        />
+      </View>
+    );
+  };
+
+  const renderEmpty = () => {
+    if (isLoading) {
+      return null;
+    }
+
+    return (
+      <View style={styles.emptyContainer}>
+        <Ionicons name="cube-outline" size={64} color="#BDBDBD" />
+        <Text style={styles.emptyText}>暂无模型</Text>
+        <Text style={styles.emptySubtext}>下拉刷新试试</Text>
+      </View>
+    );
+  };
+
+  const renderFooter = () => {
+    if (!isLoadingMore) return null;
+
+    return (
+      <View style={styles.footerLoader}>
+        <ActivityIndicator size="small" color="#2196F3" />
+        <Text style={styles.footerText}>加载中...</Text>
+      </View>
+    );
+  };
+
   return (
-    <ParallaxScrollView
-      headerBackgroundColor={{ light: '#D0D0D0', dark: '#353636' }}
-      headerImage={
-        <IconSymbol
-          size={310}
-          color="#808080"
-          name="chevron.left.forwardslash.chevron.right"
-          style={styles.headerImage}
+    <SafeAreaView style={styles.container}>
+      <StatusBar barStyle="dark-content" backgroundColor="#FFFFFF" />
+      {renderHeader()}
+
+      {isLoading ? (
+        <View style={styles.loadingContainer}>
+          <ActivityIndicator size="large" color="#2196F3" />
+          <Text style={styles.loadingText}>加载中...</Text>
+        </View>
+      ) : (
+        <FlatList
+          data={models}
+          renderItem={renderItem}
+          keyExtractor={(item) => item.id}
+          numColumns={2}
+          columnWrapperStyle={styles.row}
+          contentContainerStyle={styles.listContent}
+          ListHeaderComponent={
+            <SearchBar
+              value={searchQuery}
+              onChangeText={setSearchQuery}
+              placeholder="Search for models..."
+            />
+          }
+          ListEmptyComponent={renderEmpty}
+          ListFooterComponent={renderFooter}
+          showsVerticalScrollIndicator={false}
+          refreshControl={
+            <RefreshControl
+              refreshing={isRefreshing}
+              onRefresh={handleRefresh}
+              colors={['#2196F3']}
+              tintColor="#2196F3"
+            />
+          }
+          onEndReached={loadMore}
+          onEndReachedThreshold={0.5}
         />
-      }>
-      <ThemedView style={styles.titleContainer}>
-        <ThemedText
-          type="title"
-          style={{
-            fontFamily: Fonts.rounded,
-          }}>
-          Explore
-        </ThemedText>
-      </ThemedView>
-      <ThemedText>This app includes example code to help you get started.</ThemedText>
-      <Collapsible title="File-based routing">
-        <ThemedText>
-          This app has two screens:{' '}
-          <ThemedText type="defaultSemiBold">app/(tabs)/index.tsx</ThemedText> and{' '}
-          <ThemedText type="defaultSemiBold">app/(tabs)/explore.tsx</ThemedText>
-        </ThemedText>
-        <ThemedText>
-          The layout file in <ThemedText type="defaultSemiBold">app/(tabs)/_layout.tsx</ThemedText>{' '}
-          sets up the tab navigator.
-        </ThemedText>
-        <ExternalLink href="https://docs.expo.dev/router/introduction">
-          <ThemedText type="link">Learn more</ThemedText>
-        </ExternalLink>
-      </Collapsible>
-      <Collapsible title="Android, iOS, and web support">
-        <ThemedText>
-          You can open this project on Android, iOS, and the web. To open the web version, press{' '}
-          <ThemedText type="defaultSemiBold">w</ThemedText> in the terminal running this project.
-        </ThemedText>
-      </Collapsible>
-      <Collapsible title="Images">
-        <ThemedText>
-          For static images, you can use the <ThemedText type="defaultSemiBold">@2x</ThemedText> and{' '}
-          <ThemedText type="defaultSemiBold">@3x</ThemedText> suffixes to provide files for
-          different screen densities
-        </ThemedText>
-        <Image
-          source={require('@/assets/images/react-logo.png')}
-          style={{ width: 100, height: 100, alignSelf: 'center' }}
-        />
-        <ExternalLink href="https://reactnative.dev/docs/images">
-          <ThemedText type="link">Learn more</ThemedText>
-        </ExternalLink>
-      </Collapsible>
-      <Collapsible title="Light and dark mode components">
-        <ThemedText>
-          This template has light and dark mode support. The{' '}
-          <ThemedText type="defaultSemiBold">useColorScheme()</ThemedText> hook lets you inspect
-          what the user&apos;s current color scheme is, and so you can adjust UI colors accordingly.
-        </ThemedText>
-        <ExternalLink href="https://docs.expo.dev/develop/user-interface/color-themes/">
-          <ThemedText type="link">Learn more</ThemedText>
-        </ExternalLink>
-      </Collapsible>
-      <Collapsible title="Animations">
-        <ThemedText>
-          This template includes an example of an animated component. The{' '}
-          <ThemedText type="defaultSemiBold">components/HelloWave.tsx</ThemedText> component uses
-          the powerful{' '}
-          <ThemedText type="defaultSemiBold" style={{ fontFamily: Fonts.mono }}>
-            react-native-reanimated
-          </ThemedText>{' '}
-          library to create a waving hand animation.
-        </ThemedText>
-        {Platform.select({
-          ios: (
-            <ThemedText>
-              The <ThemedText type="defaultSemiBold">components/ParallaxScrollView.tsx</ThemedText>{' '}
-              component provides a parallax effect for the header image.
-            </ThemedText>
-          ),
-        })}
-      </Collapsible>
-    </ParallaxScrollView>
+      )}
+    </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
-  headerImage: {
-    color: '#808080',
-    bottom: -90,
-    left: -35,
-    position: 'absolute',
+  container: {
+    flex: 1,
+    backgroundColor: '#FFFFFF',
   },
-  titleContainer: {
+  loadingContainer: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  loadingText: {
+    marginTop: 16,
+    fontSize: 16,
+    color: '#757575',
+  },
+  header: {
     flexDirection: 'row',
-    gap: 8,
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 20,
+    paddingVertical: 16,
+    backgroundColor: '#FFFFFF',
+    borderBottomWidth: 1,
+    borderBottomColor: '#F0F0F0',
+  },
+  headerButton: {
+    width: 40,
+    height: 40,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  headerTitle: {
+    fontSize: 20,
+    fontWeight: '600',
+    color: '#000000',
+  },
+  listContent: {
+    paddingHorizontal: 12,
+    paddingBottom: 20,
+  },
+  row: {
+    justifyContent: 'space-between',
+    paddingHorizontal: 8,
+  },
+  cardWrapper: {
+    flex: 1,
+    maxWidth: '48%',
+  },
+  emptyContainer: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 80,
+  },
+  emptyText: {
+    fontSize: 18,
+    fontWeight: '600',
+    color: '#757575',
+    marginTop: 16,
+  },
+  emptySubtext: {
+    fontSize: 14,
+    color: '#9E9E9E',
+    marginTop: 8,
+  },
+  footerLoader: {
+    paddingVertical: 20,
+    alignItems: 'center',
+  },
+  footerText: {
+    marginTop: 8,
+    fontSize: 14,
+    color: '#757575',
   },
 });
